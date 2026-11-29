@@ -12,6 +12,7 @@ func Standard(label string, handler http.Handler, logger middleware.LogFormatter
 		middleware.Recoverer,
 		middleware.RequestLogger(logger),
 		middleware.RequestID,
+		Vorpal([]string{middleware.RequestIDHeader}),
 		middleware.CleanPath,
 		middleware.Timeout(timeout),
 	}
@@ -32,6 +33,7 @@ func ReverseProxy(handler http.Handler, withLogger bool, logger middleware.LogFo
 	}
 	wares = append(wares, []func(http.Handler) http.Handler{
 		middleware.RequestID,
+		Vorpal([]string{middleware.RequestIDHeader}),
 		middleware.CleanPath,
 	}...)
 	for _, wrap := range wares {
@@ -50,6 +52,7 @@ func Control(handler http.Handler, withLogger bool, logger middleware.LogFormatt
 	}
 	wares = append(wares, []func(http.Handler) http.Handler{
 		middleware.RequestID,
+		Vorpal([]string{middleware.RequestIDHeader}),
 		middleware.CleanPath,
 		middleware.Timeout(15 * time.Second),
 		middleware.Compress(10),
