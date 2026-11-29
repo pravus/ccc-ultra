@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"html/template"
+	"net"
 	"net/http"
 	"strings"
 )
@@ -16,16 +17,18 @@ var RipperTemplate = template.Must(template.New(`ultra-handler-ripper.html`).Par
 <body>
 {{ .Address }}
 </body>
+</html>
 `)))
 
 var Ripper = mummify(func(w http.ResponseWriter, r *http.Request) {
-	address := r.RemoteAddr
-	if index := strings.LastIndex(address, `:`); index >= 0 {
-		address = address[:index]
+	address, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		address = r.RemoteAddr
 	}
 	var body []byte
-	switch r.Header.Get(`accept`) {
-	case `application/json`:
+	accept := r.Header.Get(`accept`)
+	switch {
+	case strings.Contains(accept, `application/json`):
 		var err error
 		body, err = json.Marshal(map[string]string{`address`: address})
 		if err != nil {
@@ -33,10 +36,7 @@ var Ripper = mummify(func(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set(`content-type`, `application/json`)
-	case ``, `text`, `text/plain`:
-		w.Header().Set(`content-type`, `text/plain`)
-		body = []byte(address)
-	default:
+	case strings.Contains(accept, `text/html`):
 		buffer := bytes.NewBuffer([]byte{})
 		if err := RipperTemplate.Execute(buffer, struct {
 			Address string
@@ -46,6 +46,9 @@ var Ripper = mummify(func(w http.ResponseWriter, r *http.Request) {
 		}
 		body = buffer.Bytes()
 		w.Header().Set(`content-type`, `text/html`)
+	default:
+		w.Header().Set(`content-type`, `text/plain`)
+		body = []byte(address)
 	}
 	w.WriteHeader(http.StatusOK)
 	w.Write(body)

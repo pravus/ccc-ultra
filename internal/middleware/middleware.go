@@ -11,7 +11,6 @@ func Standard(label string, handler http.Handler, logger middleware.LogFormatter
 	wares := []func(http.Handler) http.Handler{
 		middleware.Recoverer,
 		middleware.RequestLogger(logger),
-		middleware.RealIP,
 		middleware.RequestID,
 		middleware.CleanPath,
 		middleware.Timeout(timeout),
@@ -32,7 +31,6 @@ func ReverseProxy(handler http.Handler, withLogger bool, logger middleware.LogFo
 		wares = append(wares, middleware.RequestLogger(logger))
 	}
 	wares = append(wares, []func(http.Handler) http.Handler{
-		middleware.RealIP,
 		middleware.RequestID,
 		middleware.CleanPath,
 	}...)
@@ -51,7 +49,6 @@ func Control(handler http.Handler, withLogger bool, logger middleware.LogFormatt
 		wares = append(wares, middleware.RequestLogger(logger))
 	}
 	wares = append(wares, []func(http.Handler) http.Handler{
-		middleware.RealIP,
 		middleware.RequestID,
 		middleware.CleanPath,
 		middleware.Timeout(15 * time.Second),
