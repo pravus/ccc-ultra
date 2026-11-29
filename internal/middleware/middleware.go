@@ -46,7 +46,6 @@ func Control(handler http.Handler, withLogger bool, logger middleware.LogFormatt
 	wares := []func(http.Handler) http.Handler{
 		middleware.Recoverer,
 	}
-	wares = append(wares, middleware.Recoverer)
 	if withLogger {
 		wares = append(wares, middleware.RequestLogger(logger))
 	}
