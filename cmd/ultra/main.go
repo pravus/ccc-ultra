@@ -100,6 +100,7 @@ type Flags struct {
 	HttpsSelfSign      *bool
 	HttpsTlsCert       *string
 	HttpsTlsKey        *string
+	Janus              *bool
 	Index              *string
 	LogLevel           *string
 	NobotsTxt          *bool
@@ -198,6 +199,7 @@ func main() {
 		HttpsSelfSign:      flag.Bool(`https-self-sign`, false, `generate a self-signed tls certificate`),
 		HttpsTlsCert:       flag.String(`https-tls-cert`, ``, `specifies the location of the server tls certificate`),
 		HttpsTlsKey:        flag.String(`https-tls-key`, ``, `specifies the location of the server tls key`),
+		Janus:              flag.Bool(`janus`, false, `enable limitations`),
 		Index:              flag.String(`index`, `index.html`, `specifies the name of the default index file`),
 		LogLevel:           flag.String(`log-level`, ``, `specifies the logging level`),
 		NobotsTxt:          flag.Bool(`nobots-txt`, false, `load vfs with a default deny policy for bots`),
@@ -409,6 +411,10 @@ func main() {
 		logger.Audit(`¤ greed enabled`)
 		_404 = handler.Mammon
 		_405 = handler.Mammon
+	}
+	if *flags.Janus {
+		logger.Audit(`¤ janus enabled`)
+		_404 = handler.Janus
 	}
 
 	// metrics
