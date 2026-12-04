@@ -103,6 +103,7 @@ type Flags struct {
 	Janus              *bool
 	Index              *string
 	LogLevel           *string
+	Nihil              *bool
 	NobotsTxt          *bool
 	ofsEnabled         bool
 	Pipe               *string
@@ -202,6 +203,7 @@ func main() {
 		Janus:              flag.Bool(`janus`, false, `enable limitations`),
 		Index:              flag.String(`index`, `index.html`, `specifies the name of the default index file`),
 		LogLevel:           flag.String(`log-level`, ``, `specifies the logging level`),
+		Nihil:              flag.Bool(`nihil`, false, `enable nothing`),
 		NobotsTxt:          flag.Bool(`nobots-txt`, false, `load vfs with a default deny policy for bots`),
 		Pipe:               flag.String(`pipe`, ``, `create a pipe to another server`),
 		PipeToken:          flag.String(`pipe-token`, ``, `specifies the bearer token used when creating a pipe`),
@@ -407,14 +409,26 @@ func main() {
 	// not found
 	_404 := handler.Cocytus
 	_405 := handler.Manus
-	if *flags.FilthyLucre {
-		logger.Audit(`¤ greed enabled`)
-		_404 = handler.Mammon
-		_405 = handler.Mammon
-	}
-	if *flags.Janus {
-		logger.Audit(`¤ janus enabled`)
-		_404 = handler.Janus
+
+	if *flags.Nihil {
+		if *flags.FilthyLucre {
+			logger.Warn(`--filthy-lucre not compatible with --nihil`)
+		}
+		if *flags.Janus {
+			logger.Warn(`--janus not compatible with --nihil`)
+		}
+		_404 = handler.ExNihilo
+		_405 = handler.ExNihilo
+	} else {
+		if *flags.FilthyLucre {
+			logger.Audit(`¤ greed enabled`)
+			_404 = handler.Mammon
+			_405 = handler.Mammon
+		}
+		if *flags.Janus {
+			logger.Audit(`¤ janus enabled`)
+			_404 = handler.Janus
+		}
 	}
 
 	// metrics
