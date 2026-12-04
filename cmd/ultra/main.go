@@ -417,6 +417,7 @@ func main() {
 		if *flags.Janus {
 			logger.Warn(`--janus not compatible with --nihil`)
 		}
+		logger.Audit(`¤ nothing enabled`)
 		_404 = handler.ExNihilo
 		_405 = handler.ExNihilo
 	} else {
