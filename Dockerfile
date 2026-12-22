@@ -24,7 +24,7 @@ FROM scratch
 COPY --from=builder-ccc-ultra /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder-ccc-ultra /usr/share/zoneinfo /usr/share/zoneinfo
 
-USER 65534:65534
+# USER 65534:65534
 
 COPY --from=builder-ccc-ultra /ultra /ultra
 
