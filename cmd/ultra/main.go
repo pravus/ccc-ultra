@@ -115,6 +115,8 @@ type Flags struct {
 	Rip                *string
 	RobotsTxt          *string
 	Root               *string
+	Seven              *bool
+	SmolderingTar      *bool
 	StripPrefix        *string
 	TimeoutIdle        *time.Duration
 	TimeoutRead        *time.Duration
@@ -212,6 +214,8 @@ func main() {
 		Rip:                flag.String(`rip`, ``, `enables the remote-ip endpoint at the given path`),
 		RobotsTxt:          flag.String(`robots-txt`, ``, `specifies the file to use for robots.txt`),
 		Root:               flag.String(`root`, `.`, `specifies the root directory`),
+		Seven:              flag.Bool(`seven`, false, `Turns on a sloth tarpit`),
+		SmolderingTar:      flag.Bool(`smoldering-tar`, false, `Turns on a limiter tarpit`),
 		StripPrefix:        flag.String(`strip-prefix`, ``, `specifies the prefix to strip from incoming requests`),
 		TimeoutIdle:        flag.Duration(`timeout-idle`, 5*time.Second, `specifies the request idle timeout duration`),
 		TimeoutRead:        flag.Duration(`timeout-read`, 10*time.Second, `specifies the request read timeout duration`),
@@ -432,6 +436,19 @@ func main() {
 		}
 	}
 
+	if *flags.Seven {
+		logger.Audit(`¤ sin enabled`)
+		_404 = middleware.Sloth(logger, 10*time.Millisecond, 75*time.Millisecond, _404)
+		_405 = middleware.Sloth(logger, 10*time.Millisecond, 75*time.Millisecond, _405)
+	}
+
+	if *flags.SmolderingTar {
+		logger.Audit(`¤ tar enabled`)
+		limiter := middleware.NewTarpitLimiter(0.5, 0.001, *flags.TimeoutWrite-150*time.Millisecond)
+		_404 = limiter.Middleware(_404)
+		_405 = limiter.Middleware(_405)
+	}
+
 	// metrics
 	metrics := map[string]func(http.Handler) http.Handler{
 		`http`:  middleware.Identity,
@@ -471,8 +488,8 @@ func main() {
 		if selfSign {
 			features = append(features, `self-sign`)
 		}
-		root := http.Handler(_404)
-		root = middleware.MethodFilter([]string{http.MethodGet}, http.Handler(_405))(root)
+		root := _404
+		root = middleware.MethodFilter([]string{http.MethodGet}, _405)(root)
 		if *flags.Trash {
 			features = append(features, `trash`)
 			root = middleware.Trash(label, logger)(root)
@@ -510,8 +527,8 @@ func main() {
 		}
 		sort.Strings(features)
 		router := chi.NewRouter()
-		router.NotFound(_404)
-		router.MethodNotAllowed(_405)
+		router.NotFound(_404.(http.HandlerFunc))
+		router.MethodNotAllowed(_405.(http.HandlerFunc))
 		router.Route(`/`, func(r chi.Router) {
 			r.Mount(`/`, root)
 			if *flags.Rip != `` {
@@ -599,10 +616,10 @@ func main() {
 			}
 			formatter := volatile.NewLogFormatter(label, logger)
 			router := chi.NewRouter()
-			router.NotFound(_404)
-			router.MethodNotAllowed(_405)
+			router.NotFound(_404.(http.HandlerFunc))
+			router.MethodNotAllowed(_405.(http.HandlerFunc))
 			router.Mount(`/`, func() http.Handler {
-				root := http.Handler(_404)
+				root := _404
 				if *flags.BearerToken != `` {
 					root = middleware.Bearer(*flags.BearerToken, false, nil, logger)(root)
 				}

@@ -4,6 +4,6 @@ import (
 	"net/http"
 )
 
-func mummify(f func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
-	return http.HandlerFunc(f)
+func mummify(f http.HandlerFunc) http.Handler {
+	return f
 }
