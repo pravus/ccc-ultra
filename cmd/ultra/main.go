@@ -118,6 +118,8 @@ type Flags struct {
 	Seven              *bool
 	SmolderingTar      *bool
 	StripPrefix        *string
+	TarDelayPerPenalty *float64
+	TarDecayPerSecond  *float64
 	TimeoutIdle        *time.Duration
 	TimeoutRead        *time.Duration
 	TimeoutRequest     *time.Duration
@@ -215,8 +217,10 @@ func main() {
 		RobotsTxt:          flag.String(`robots-txt`, ``, `specifies the file to use for robots.txt`),
 		Root:               flag.String(`root`, `.`, `specifies the root directory`),
 		Seven:              flag.Bool(`seven`, false, `Turns on a sloth tarpit`),
-		SmolderingTar:      flag.Bool(`smoldering-tar`, false, `Turns on a limiter tarpit`),
+		SmolderingTar:      flag.Bool(`smoldering-tar`, false, `turns on a limiter tarpit`),
 		StripPrefix:        flag.String(`strip-prefix`, ``, `specifies the prefix to strip from incoming requests`),
+		TarDelayPerPenalty: flag.Float64(`tar-delay-per-penalty`, 0.5, `spectifies the incremental delay per limiter tarpit penalty`),
+		TarDecayPerSecond:  flag.Float64(`tar-decay-per-second`, 0.001, `specifies the limiter tarpit decay per second`),
 		TimeoutIdle:        flag.Duration(`timeout-idle`, 5*time.Second, `specifies the request idle timeout duration`),
 		TimeoutRead:        flag.Duration(`timeout-read`, 10*time.Second, `specifies the request read timeout duration`),
 		TimeoutRequest:     flag.Duration(`timeout-request`, 60*time.Second, `specifies the request timeout duration`),
@@ -444,10 +448,22 @@ func main() {
 
 	var limiter *middleware.TarpitLimiter
 	if *flags.SmolderingTar {
-		logger.Audit(`¤ tar enabled`)
-		limiter = middleware.NewTarpitLimiter(0.5, 0.001, *flags.TimeoutWrite-150*time.Millisecond)
-		_404 = limiter.MiddlewareAll(_404)
-		_405 = limiter.MiddlewareAll(_405)
+		enabled := true
+		if *flags.TarDelayPerPenalty <= 0 {
+			logger.Warn(`--tar-delay-per-penalty must be a positive value`)
+			enabled = false
+		}
+		if *flags.TarDecayPerSecond <= 0 {
+			logger.Warn(`--tar-decay-per-second must be a positive value`)
+			enabled = false
+		}
+
+		if enabled {
+			logger.Audit(`¤ tar enabled`)
+			limiter = middleware.NewTarpitLimiter(*flags.TarDelayPerPenalty, *flags.TarDecayPerSecond, *flags.TimeoutWrite-150*time.Millisecond)
+			_404 = limiter.MiddlewareAll(_404)
+			_405 = limiter.MiddlewareAll(_405)
+		}
 	}
 
 	// metrics

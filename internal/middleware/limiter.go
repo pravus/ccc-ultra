@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -71,7 +70,6 @@ func (tl *TarpitLimiter) MiddlewareIfExists(next http.Handler) http.Handler {
 		tl.mu.Unlock()
 
 		if exists {
-			fmt.Printf("@@@ testing: ip exists in tarpit\n")
 			tl.serveWithPenalty(ip, w, r, next)
 			return
 		}
