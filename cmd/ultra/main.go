@@ -442,11 +442,12 @@ func main() {
 		_405 = middleware.Sloth(logger, 10*time.Millisecond, 75*time.Millisecond, _405)
 	}
 
+	var limiter *middleware.TarpitLimiter
 	if *flags.SmolderingTar {
 		logger.Audit(`¤ tar enabled`)
-		limiter := middleware.NewTarpitLimiter(0.5, 0.001, *flags.TimeoutWrite-150*time.Millisecond)
-		_404 = limiter.Middleware(_404)
-		_405 = limiter.Middleware(_405)
+		limiter = middleware.NewTarpitLimiter(0.5, 0.001, *flags.TimeoutWrite-150*time.Millisecond)
+		_404 = limiter.MiddlewareAll(_404)
+		_405 = limiter.MiddlewareAll(_405)
 	}
 
 	// metrics
@@ -519,6 +520,10 @@ func main() {
 		if withTls && *flags.HttpsHsts > time.Duration(0) {
 			features = append(features, `hsts`)
 			root = middleware.Hsts(*flags.HttpsHsts)(root)
+		}
+		if *flags.SmolderingTar && limiter != nil {
+			features = append(features, `tar`)
+			root = limiter.MiddlewareIfExists(root)
 		}
 		if len(proxies) > 0 {
 			for _, proxy := range proxies {

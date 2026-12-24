@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -52,28 +53,50 @@ func (tl *TarpitLimiter) cleanupLoop() {
 	}
 }
 
-// Middleware returns an http.Handler wrapper that delays responses
-func (tl *TarpitLimiter) Middleware(next http.Handler) http.Handler {
+// MiddlewareAll returns an http.Handler wrapper that delays responses
+func (tl *TarpitLimiter) MiddlewareAll(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := getClientIP(r)
-		delay := tl.calculateDelay(ip)
-
-		if delay > 0 {
-			timer := time.NewTimer(delay)
-			select {
-			case <-timer.C:
-				// Delay finished; proceed to serve the request
-			case <-r.Context().Done():
-				// Scanner hung up early; stop waiting and free the goroutine
-				timer.Stop()
-				return
-			}
-		}
-
-		if r.Context().Err() == nil {
-			next.ServeHTTP(w, r)
-		}
+		tl.serveWithPenalty(ip, w, r, next)
 	})
+}
+
+// MiddlewareOK returns an http.Handler wrapper that delays responses if a previous penalty was applied
+func (tl *TarpitLimiter) MiddlewareIfExists(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := getClientIP(r)
+
+		tl.mu.Lock()
+		_, exists := tl.records[ip]
+		tl.mu.Unlock()
+
+		if exists {
+			fmt.Printf("@@@ testing: ip exists in tarpit\n")
+			tl.serveWithPenalty(ip, w, r, next)
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (tl *TarpitLimiter) serveWithPenalty(ip string, w http.ResponseWriter, r *http.Request, next http.Handler) {
+	delay := tl.calculateDelay(ip)
+	if delay > 0 {
+		timer := time.NewTimer(delay)
+		select {
+		case <-timer.C:
+			// Delay finished; proceed to serve the request
+		case <-r.Context().Done():
+			// Scanner hung up early; stop waiting and free the goroutine
+			timer.Stop()
+			return
+		}
+	}
+
+	if r.Context().Err() == nil {
+		next.ServeHTTP(w, r)
+	}
 }
 
 func (tl *TarpitLimiter) calculateDelay(ip string) time.Duration {
