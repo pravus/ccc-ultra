@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/go-chi/chi/v5/middleware"
 )
 
 type ipRecord struct {
@@ -56,48 +58,34 @@ func (tl *TarpitLimiter) cleanupLoop() {
 func (tl *TarpitLimiter) MiddlewareAll(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := getClientIP(r)
-		tl.serveWithPenalty(ip, w, r, next)
-	})
-}
+		delay := tl.calculatePenalty(ip)
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-timer.C:
+				// Delay finished; proceed to serve the request
+			case <-r.Context().Done():
+				// Scanner hung up early; stop waiting and free the goroutine
+				timer.Stop()
+				return
+			}
 
-// MiddlewareOK returns an http.Handler wrapper that delays responses if a previous penalty was applied
-func (tl *TarpitLimiter) MiddlewareIfExists(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip := getClientIP(r)
+			if r.Context().Err() != nil {
+				return
+			}
 
-		tl.mu.Lock()
-		_, exists := tl.records[ip]
-		tl.mu.Unlock()
-
-		if exists {
-			tl.serveWithPenalty(ip, w, r, next)
-			return
+			if entry, ok := middleware.GetLogEntry(r).(interface {
+				AddLimiterPenalty(penalty time.Duration)
+			}); ok {
+				entry.AddLimiterPenalty(delay)
+			}
 		}
 
 		next.ServeHTTP(w, r)
 	})
 }
 
-func (tl *TarpitLimiter) serveWithPenalty(ip string, w http.ResponseWriter, r *http.Request, next http.Handler) {
-	delay := tl.calculateDelay(ip)
-	if delay > 0 {
-		timer := time.NewTimer(delay)
-		select {
-		case <-timer.C:
-			// Delay finished; proceed to serve the request
-		case <-r.Context().Done():
-			// Scanner hung up early; stop waiting and free the goroutine
-			timer.Stop()
-			return
-		}
-	}
-
-	if r.Context().Err() == nil {
-		next.ServeHTTP(w, r)
-	}
-}
-
-func (tl *TarpitLimiter) calculateDelay(ip string) time.Duration {
+func (tl *TarpitLimiter) calculatePenalty(ip string) time.Duration {
 	tl.mu.Lock()
 	defer tl.mu.Unlock()
 
@@ -119,20 +107,80 @@ func (tl *TarpitLimiter) calculateDelay(ip string) time.Duration {
 		rec.penalty = 0
 	}
 
-	// 2. Calculate the delay using the EXISTING penalty (0 on the first request)
-	delay := time.Duration(rec.penalty * float64(time.Second))
-	if delay > tl.maxDelay {
-		delay = tl.maxDelay
+	waited := float64(0)
+	if exists {
+		waited = rec.penalty
 	}
 
-	// 3. Ramp up penalty AFTER calculating the current delay (affects future requests)
+	// 2. Ramp up penalty AFTER calculating the current delay (affects future requests)
 	rec.penalty += tl.rampPerHit
 	if rec.penalty > tl.maxDelay.Seconds() {
 		rec.penalty = tl.maxDelay.Seconds()
 	}
 
+	// 3. Calculate the delay using the EXISTING penalty (0 on the first request)
+	delay := time.Duration((rec.penalty - waited) * float64(time.Second))
+	if delay > tl.maxDelay {
+		delay = tl.maxDelay
+	}
+
 	rec.lastSeen = now
 	rec.lastAccess = now
+
+	return delay
+}
+
+// MiddlewareOK returns an http.Handler wrapper that delays responses if a previous penalty was applied
+func (tl *TarpitLimiter) MiddlewareIfExists(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := getClientIP(r)
+		delay := tl.calculateDelay(ip)
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-timer.C:
+				// Delay finished; proceed to serve the request
+			case <-r.Context().Done():
+				// Scanner hung up early; stop waiting and free the goroutine
+				timer.Stop()
+				return
+			}
+
+			if r.Context().Err() != nil {
+				return
+			}
+
+			if entry, ok := middleware.GetLogEntry(r).(interface {
+				AddLimiterPenalty(penalty time.Duration)
+			}); ok {
+				entry.AddLimiterPenalty(delay)
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (tl *TarpitLimiter) calculateDelay(ip string) time.Duration {
+	tl.mu.Lock()
+	defer tl.mu.Unlock()
+
+	rec, exists := tl.records[ip]
+	if !exists {
+		return 0
+	}
+
+	now := time.Now()
+	elapsed := now.Sub(rec.lastSeen).Seconds()
+	rec.penalty -= elapsed * tl.decayPerSec
+	if rec.penalty < 0 {
+		rec.penalty = 0
+	}
+
+	delay := time.Duration(rec.penalty * float64(time.Second))
+	if delay > tl.maxDelay {
+		delay = tl.maxDelay
+	}
 
 	return delay
 }

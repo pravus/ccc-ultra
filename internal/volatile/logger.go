@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -107,29 +108,57 @@ func NewLogFormatter(label string, logger control.Logger) LogFormatter {
 }
 
 func (formatter LogFormatter) NewLogEntry(r *http.Request) middleware.LogEntry {
-	return LogEntry{LogFormatter: formatter, request: r}
+	return &LogEntry{LogFormatter: formatter, request: r}
 }
 
 type LogEntry struct {
 	LogFormatter
+
 	request *http.Request
+
+	limited bool
+	penalty time.Duration
 }
 
 var _ middleware.LogEntry = (*LogEntry)(nil)
 
-func (entry LogEntry) Write(code int, written int, header http.Header, elapsed time.Duration, extra any) {
+func (entry *LogEntry) AddLimiterPenalty(penalty time.Duration) {
+	entry.limited = true
+	entry.penalty += penalty
+}
+
+func (entry *LogEntry) Write(code int, written int, header http.Header, elapsed time.Duration, _ any) {
 	req := entry.request
 	sig := '.'
 	if req.TLS != nil {
 		sig = '^'
 	}
+
 	// FIXME: there are 3 slots left to move the path to the correct column
 	// FIXME: need stripped path here? what is correct through the entire cycle?
-	entry.logger.Serve(`%-5s %c %s %d %-7s %-21s %9d %9d %15s    %s`,
+	entry.logger.Serve(`%-5s %c %s %03d %-7s %-21s %9d %9d %15s    %s%s`,
 		entry.label, sig, middleware.GetReqID(req.Context()),
-		code, req.Method, req.RemoteAddr, req.ContentLength, written, elapsed.String(), req.URL.String())
+		code, req.Method, req.RemoteAddr, req.ContentLength, written, elapsed.String(), req.URL.String(), entry.extra(req))
 }
 
-func (entry LogEntry) Panic(v any, stack []byte) {
+func (entry *LogEntry) extra(r *http.Request) string {
+	extra := []string{}
+
+	if entry.limited {
+		extra = append(extra, `tar=`+entry.penalty.String())
+	}
+
+	ua := r.Header.Get(`User-Agent`)
+	if ua != `` {
+		extra = append(extra, `agent=`+ua)
+	}
+
+	if len(extra) <= 0 {
+		return ``
+	}
+	return ` ` + strings.Join(extra, ` `)
+}
+
+func (entry *LogEntry) Panic(v any, stack []byte) {
 	entry.logger.Panic(`%T %+v %s`, v, v, string(stack))
 }

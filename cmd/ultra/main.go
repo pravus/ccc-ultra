@@ -527,6 +527,12 @@ func main() {
 			root = middleware.NewHome(hfs, *flags.HomePrefix, *flags.HomeDir, *flags.StripPrefix, logger)(root)
 		}
 		root = metrics[label](root)
+
+		if *flags.SmolderingTar && limiter != nil {
+			features = append(features, `tar`)
+			root = limiter.MiddlewareIfExists(root)
+		}
+
 		root = middleware.Standard(label, root, formatter, *flags.TimeoutRequest, *flags.Compression)
 		root = pipes[label].Handler()(root)
 		if *flags.StripPrefix != `` {
@@ -536,10 +542,6 @@ func main() {
 		if withTls && *flags.HttpsHsts > time.Duration(0) {
 			features = append(features, `hsts`)
 			root = middleware.Hsts(*flags.HttpsHsts)(root)
-		}
-		if *flags.SmolderingTar && limiter != nil {
-			features = append(features, `tar`)
-			root = limiter.MiddlewareIfExists(root)
 		}
 		if len(proxies) > 0 {
 			for _, proxy := range proxies {
