@@ -527,12 +527,10 @@ func main() {
 			root = middleware.NewHome(hfs, *flags.HomePrefix, *flags.HomeDir, *flags.StripPrefix, logger)(root)
 		}
 		root = metrics[label](root)
-
 		if *flags.SmolderingTar && limiter != nil {
 			features = append(features, `tar`)
 			root = limiter.MiddlewareIfExists(root)
 		}
-
 		root = middleware.Standard(label, root, formatter, *flags.TimeoutRequest, *flags.Compression)
 		root = pipes[label].Handler()(root)
 		if *flags.StripPrefix != `` {
