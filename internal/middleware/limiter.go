@@ -70,14 +70,14 @@ func (tl *TarpitLimiter) MiddlewareAll(next http.Handler) http.Handler {
 				return
 			}
 
-			if r.Context().Err() != nil {
-				return
-			}
-
 			if entry, ok := middleware.GetLogEntry(r).(interface {
 				AddLimiterPenalty(penalty time.Duration)
 			}); ok {
 				entry.AddLimiterPenalty(delay)
+			}
+
+			if r.Context().Err() != nil {
+				return
 			}
 		}
 
@@ -146,14 +146,14 @@ func (tl *TarpitLimiter) MiddlewareIfExists(next http.Handler) http.Handler {
 				return
 			}
 
-			if r.Context().Err() != nil {
-				return
-			}
-
 			if entry, ok := middleware.GetLogEntry(r).(interface {
 				AddLimiterPenalty(penalty time.Duration)
 			}); ok {
 				entry.AddLimiterPenalty(delay)
+			}
+
+			if r.Context().Err() != nil {
+				return
 			}
 		}
 
