@@ -67,14 +67,11 @@ func (tl *TarpitLimiter) MiddlewareAll(next http.Handler) http.Handler {
 			case <-r.Context().Done():
 				// Scanner hung up early; stop waiting and free the goroutine
 				timer.Stop()
+				logPenalty(r, delay)
 				return
 			}
 
-			if entry, ok := middleware.GetLogEntry(r).(interface {
-				AddLimiterPenalty(penalty time.Duration)
-			}); ok {
-				entry.AddLimiterPenalty(delay)
-			}
+			logPenalty(r, delay)
 
 			if r.Context().Err() != nil {
 				return
@@ -143,14 +140,11 @@ func (tl *TarpitLimiter) MiddlewareIfExists(next http.Handler) http.Handler {
 			case <-r.Context().Done():
 				// Scanner hung up early; stop waiting and free the goroutine
 				timer.Stop()
+				logPenalty(r, delay)
 				return
 			}
 
-			if entry, ok := middleware.GetLogEntry(r).(interface {
-				AddLimiterPenalty(penalty time.Duration)
-			}); ok {
-				entry.AddLimiterPenalty(delay)
-			}
+			logPenalty(r, delay)
 
 			if r.Context().Err() != nil {
 				return
@@ -192,4 +186,12 @@ func getClientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return ip
+}
+
+func logPenalty(r *http.Request, penalty time.Duration) {
+	if entry, ok := middleware.GetLogEntry(r).(interface {
+		AddLimiterPenalty(penalty time.Duration)
+	}); ok {
+		entry.AddLimiterPenalty(penalty)
+	}
 }
