@@ -72,10 +72,6 @@ func (tl *TarpitLimiter) MiddlewareAll(next http.Handler) http.Handler {
 			}
 
 			logPenalty(r, delay)
-
-			if r.Context().Err() != nil {
-				return
-			}
 		}
 
 		next.ServeHTTP(w, r)
@@ -140,15 +136,12 @@ func (tl *TarpitLimiter) MiddlewareIfExists(next http.Handler) http.Handler {
 			case <-r.Context().Done():
 				// Scanner hung up early; stop waiting and free the goroutine
 				timer.Stop()
+				_ = tl.calculatePenalty(ip)
 				logPenalty(r, delay)
 				return
 			}
 
 			logPenalty(r, delay)
-
-			if r.Context().Err() != nil {
-				return
-			}
 		}
 
 		next.ServeHTTP(w, r)
